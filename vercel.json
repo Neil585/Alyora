@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "installCommand": "corepack enable && corepack prepare pnpm@9.15.0 --activate && pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm --filter @alyora/web build",
+  "outputDirectory": "apps/web/.next",
+  "framework": "nextjs"
+}

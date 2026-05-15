@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  PRACTITIONER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+  DELETED
+}
+
+enum ConsentType {
+  TERMS
+  PRIVACY
+  AI_PROCESSING
+  HEALTH_DATA
+  MARKETING
+}
+
+enum PractitionerStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum MatchStatus {
+  PROPOSED
+  VIEWED
+  ACCEPTED
+  DISMISSED
+  EXPIRED
+}
+
+enum SessionStatus {
+  REQUESTED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum SessionMode {
+  VIDEO
+  PHONE
+  IN_PERSON
+}
+
+enum SuggestionType {
+  WEEKLY_SUMMARY
+  SESSION_PREP
+  EXERCISE
+  REFLECTION
+  MATCHING_EXPLANATION
+}
+
+enum SuggestionStatus {
+  PENDING
+  GENERATED
+  DISMISSED
+  ARCHIVED
+  FAILED
+}
+
+enum AiProvider {
+  OPENAI
+  ANTHROPIC
+}
+
+model User {
+  id                    String              @id @default(uuid()) @db.Uuid
+  supabaseAuthId        String              @unique @map("supabase_auth_id") @db.Uuid
+  email                 String              @unique
+  role                  UserRole            @default(USER)
+  status                UserStatus          @default(ACTIVE)
+  firstName             String?             @map("first_name")
+  lastName              String?             @map("last_name")
+  birthYear             Int?                @map("birth_year")
+  timezone              String              @default("Europe/Paris")
+  locale                String              @default("fr-FR")
+  onboardingCompletedAt DateTime?           @map("onboarding_completed_at") @db.Timestamptz
+  riskFlag              Boolean             @default(false) @map("risk_flag")
+  lastActiveAt          DateTime?           @map("last_active_at") @db.Timestamptz
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt             DateTime?           @map("deleted_at") @db.Timestamptz
+  consents              UserConsent[]
+  onboardingAnswers     OnboardingAnswer[]
+  emotionalScores       EmotionalScore[]
+  trackerEntries        TrackerEntry[]
+  matches               Match[]
+  sessions              Session[]
+  suggestions           Suggestion[]
+  practitioner          Practitioner?
+
+  @@index([role, status])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model UserConsent {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  type          ConsentType
+  version       String
+  accepted      Boolean
+  acceptedAt    DateTime?   @map("accepted_at") @db.Timestamptz
+  ipAddressHash String?     @map("ip_address_hash")
+  userAgent     String?     @map("user_agent")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  user          User        @relation(fields: [userId], references: [id])
+
+  @@unique([userId, type, version])
+  @@index([userId, type])
+  @@map("user_consents")
+}
+
+model OnboardingAnswer {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @map("user_id") @db.Uuid
+  questionKey          String   @map("question_key")
+  answerValue          Json     @map("answer_value")
+  questionnaireVersion String   @map("questionnaire_version")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user                 User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, questionnaireVersion])
+  @@map("onboarding_answers")
+}
+
+model Practitioner {
+  id                      String             @id @default(uuid()) @db.Uuid
+  userId                  String?            @unique @map("user_id") @db.Uuid
+  status                  PractitionerStatus @default(PENDING)
+  displayName             String             @map("display_name")
+  title                   String?
+  bio                     String?
+  specialties             String[]           @default([])
+  approaches              String[]           @default([])
+  languages               String[]           @default(["fr"])
+  country                 String             @default("FR")
+  city                    String?
+  sessionModes            SessionMode[]      @map("session_modes")
+  priceCents              Int?               @map("price_cents")
+  currency                String             @default("EUR")
+  acceptsNewClients       Boolean            @default(true) @map("accepts_new_clients")
+  ratingAvg               Decimal?           @map("rating_avg") @db.Decimal(3, 2)
+  verificationDocumentUrl String?            @map("verification_document_url")
+  createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt               DateTime?          @map("deleted_at") @db.Timestamptz
+  user                    User?              @relation(fields: [userId], references: [id])
+  matches                 Match[]
+  sessions                Session[]
+
+  @@index([status])
+  @@index([country, city])
+  @@index([acceptsNewClients])
+  @@map("practitioners")
+}
+
+model EmotionalScore {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  scoreDate           DateTime @map("score_date") @db.Date
+  source              String
+  moodScore           Decimal  @map("mood_score") @db.Decimal(4, 2)
+  stressScore         Decimal  @map("stress_score") @db.Decimal(4, 2)
+  energyScore         Decimal  @map("energy_score") @db.Decimal(4, 2)
+  sleepScore          Decimal? @map("sleep_score") @db.Decimal(4, 2)
+  socialScore         Decimal? @map("social_score") @db.Decimal(4, 2)
+  selfConfidenceScore Decimal? @map("self_confidence_score") @db.Decimal(4, 2)
+  overallScore        Decimal  @map("overall_score") @db.Decimal(4, 2)
+  variance7d          Decimal? @map("variance_7d") @db.Decimal(5, 2)
+  metadata            Json     @default("{}")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  user                User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, scoreDate, source])
+  @@index([userId, scoreDate])
+  @@index([overallScore])
+  @@map("emotional_scores")
+}
+
+model TrackerEntry {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  entryDate        DateTime @map("entry_date") @db.Date
+  mood             Int
+  stress           Int
+  energy           Int
+  sleepQuality     Int?     @map("sleep_quality")
+  socialConnection Int?     @map("social_connection")
+  selfConfidence   Int?     @map("self_confidence")
+  emotions         String[] @default([])
+  contextTags      String[] @default([]) @map("context_tags")
+  noteEncrypted    String?  @map("note_encrypted")
+  isPrivate        Boolean  @default(true) @map("is_private")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  user             User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, entryDate])
+  @@index([userId, createdAt])
+  @@map("tracker_entries")
+}
+
+model Match {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  practitionerId  String       @map("practitioner_id") @db.Uuid
+  status          MatchStatus  @default(PROPOSED)
+  score           Decimal      @db.Decimal(5, 2)
+  rank            Int
+  reasons         Json
+  algorithmVersion String      @map("algorithm_version")
+  expiresAt       DateTime?    @map("expires_at") @db.Timestamptz
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  user            User         @relation(fields: [userId], references: [id])
+  practitioner    Practitioner @relation(fields: [practitionerId], references: [id])
+  sessions        Session[]
+
+  @@index([userId, status])
+  @@index([practitionerId])
+  @@map("matches")
+}
+
+model Session {
+  id                      String        @id @default(uuid()) @db.Uuid
+  userId                  String        @map("user_id") @db.Uuid
+  practitionerId          String        @map("practitioner_id") @db.Uuid
+  matchId                 String?       @map("match_id") @db.Uuid
+  status                  SessionStatus @default(REQUESTED)
+  mode                    SessionMode
+  startsAt                DateTime      @map("starts_at") @db.Timestamptz
+  endsAt                  DateTime      @map("ends_at") @db.Timestamptz
+  userGoalEncrypted       String?       @map("user_goal_encrypted")
+  preparationSuggestionId String?       @unique @map("preparation_suggestion_id") @db.Uuid
+  externalCalendarEventId String?       @map("external_calendar_event_id")
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  cancelledAt             DateTime?     @map("cancelled_at") @db.Timestamptz
+  user                    User          @relation(fields: [userId], references: [id])
+  practitioner            Practitioner  @relation(fields: [practitionerId], references: [id])
+  match                   Match?        @relation(fields: [matchId], references: [id])
+  preparationSuggestion   Suggestion?   @relation("SessionPreparation", fields: [preparationSuggestionId], references: [id])
+  suggestions             Suggestion[]  @relation("SessionSuggestions")
+
+  @@index([userId, startsAt])
+  @@index([practitionerId, startsAt])
+  @@index([status])
+  @@map("sessions")
+}
+
+model Suggestion {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  sessionId     String?          @map("session_id") @db.Uuid
+  type          SuggestionType
+  status        SuggestionStatus @default(PENDING)
+  title         String?
+  content       Json             @default("{}")
+  inputSnapshot Json             @default("{}") @map("input_snapshot")
+  aiProvider    AiProvider?      @map("ai_provider")
+  aiModel       String?          @map("ai_model")
+  promptVersion String?          @map("prompt_version")
+  safetyFlags   Json             @default("{}") @map("safety_flags")
+  generatedAt   DateTime?        @map("generated_at") @db.Timestamptz
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  user          User             @relation(fields: [userId], references: [id])
+  session       Session?         @relation("SessionSuggestions", fields: [sessionId], references: [id])
+  preparedSession Session?       @relation("SessionPreparation")
+
+  @@index([userId, type, status])
+  @@index([sessionId])
+  @@index([generatedAt])
+  @@map("suggestions")
+}
+
+model AiRequest {
+  id            String      @id @default(uuid()) @db.Uuid
+  userId        String      @map("user_id") @db.Uuid
+  suggestionId  String?     @map("suggestion_id") @db.Uuid
+  provider      AiProvider
+  model         String
+  promptVersion String      @map("prompt_version")
+  requestHash   String      @map("request_hash")
+  responseHash  String?     @map("response_hash")
+  latencyMs     Int?        @map("latency_ms")
+  status        String
+  errorCode     String?     @map("error_code")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("ai_requests")
+}
+
+model AuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  action        String
+  resourceType  String   @map("resource_type")
+  resourceId    String?  @map("resource_id")
+  metadata      Json     @default("{}")
+  ipAddressHash String?  @map("ip_address_hash")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([actorUserId, createdAt])
+  @@index([resourceType, resourceId])
+  @@map("audit_logs")
+}
