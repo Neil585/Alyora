@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter @alyora/web --filter @alyora/api dev",
     "build": "pnpm --filter @alyora/api build && pnpm --filter @alyora/web build",
@@ -12,6 +15,11 @@
     "format:write": "prettier --write .",
     "prisma:generate": "pnpm --filter @alyora/api prisma:generate",
     "prisma:migrate": "pnpm --filter @alyora/api prisma:migrate"
+  },
+  "dependencies": {
+    "next": "^16.2.6",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
